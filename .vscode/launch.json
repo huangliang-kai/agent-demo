@@ -1,0 +1,55 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "1 检索 stage1（关键词打分）",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\stage1_retrieval.py",
+      "args": ["退款多久能到账"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
+    },
+    {
+      "name": "2 RAG stage2（--no-llm 只看 prompt）",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\stage2_rag.py",
+      "args": ["--no-llm", "退款多久能到账"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
+    },
+    {
+      "name": "3 工具调用 stage3（--mock 离线）",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\stage3_tool.py",
+      "args": ["--mock"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
+    },
+    {
+      "name": "4 记忆 stage4（--no-memory 需 key）",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\stage4_chat.py",
+      "args": ["--no-memory"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
+    },
+    {
+      "name": "5 评测 eval（离线基线）",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}\\eval.py",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "python": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
+    }
+  ]
+}
