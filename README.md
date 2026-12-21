@@ -1,17 +1,87 @@
-# AgentDemo
+# AgentDemo — 小满便利店售后 RAG 问答（v1.0）
 
-一个最小可跑的"知识库问答 + 工具调用"骨架。不用框架，全部手写，为了让你看清每一步在干什么。
+手写实现的知识库问答系统：**混合检索（关键词 + 向量 + RRF）→ 拼 prompt → deepseek-flash**，配 30 题四指标评测和 Streamlit 界面。不用 LangChain 等框架，为了把每一步看清、每一步都能被数字验证。
+
+**评测速览**（30 题：15 正常 / 8 边界 / 7 应拒答，`deepseek-flash`，`temperature=0`，`top_k=3`）
+
+| 指标 | 纯关键词基线 | 混合检索（v1.0） |
+|---|---|---|
+| 检索召回 recall@3 | 20/23 = 87% | **23/23 = 100%** |
+| 答案正确率 | 20/23 = 87% | **23/23 = 100%** |
+| 引用准确率（无噪声） | 14/23 = 61% | 14/23 = 61%（噪声 12 条） |
+| 拒答正确率 | 7/7 = 100% | 7/7 = 100% |
+| 平均延迟（LLM） | 1126 ms | 1200 ms |
+
+## 架构
 
 ```
-kb/                   4 个 md 文件，假装是店铺客服知识库
-stage1_retrieval.py   只做检索：看知识怎么被切块、怎么被打分
-stage2_rag.py         检索 + 拼 prompt + 调模型（--no-llm 只看 prompt）
-stage3_tool.py        工具调用循环（--mock 离线看结构）
-eval.py               30 题评测集（15 正常/8 边界/7 应拒答），四指标
-check_citations.py    10 题引用核对：系统来源 vs 模型自标 vs 应有来源
+用户问题
+  │
+  ├─ 关键词路：bigram 重合打分（stage1_retrieval.score）──── 阈值 0.20 ──┐
+  │                                                                      ├─ RRF 融合(k=60) → top3
+  └─ 向量路：bge-small-zh-v1.5 余弦相似度（hybrid_retrieval）─ 阈值 0.45 ──┘
+                                        │
+                         assemble_prompt 拼【资料】+【问题】（stage2_rag）
+                                        │
+                            deepseek-flash，temperature=0
+                                        │
+              回答 + 程序生成的来源 [来源：退换货.md#6、…]（拒答时置空）
+                                        │
+                         Streamlit 界面（app.py）
 ```
+
+## 快速开始
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+$env:DEEPSEEK_API_KEY = "sk-xxx"          # Key 在 https://platform.deepseek.com
+
+# 1) 界面（浏览器打开 http://localhost:8501）
+.venv\Scripts\streamlit.exe run app.py
+
+# 2) 评测：30 题四指标（约 1–2 分钱）
+.venv\Scripts\python.exe eval.py --hybrid --llm
+```
+
+首次运行混合检索会下载 `bge-small-zh-v1.5`（约 91MB）到 `.fastembed_cache/`；直连 HuggingFace 不通时先设 `$env:HF_ENDPOINT="https://hf-mirror.com"`。
+
+## 文件清单
+
+| 文件 | 作用 |
+|---|---|
+| `app.py` | Streamlit 界面：对话框、引用展示、4 个示例问题按钮 |
+| `hybrid_retrieval.py` | 混合检索：关键词 bigram + bge-small-zh 向量 + RRF 融合 |
+| `stage1_retrieval.py` | 只做检索：切块、bigram 打分、同义词扩展 |
+| `stage2_rag.py` | 拼 prompt + 调模型；系统级引用 `[来源：…]` |
+| `stage3_tool.py` / `stage4_chat.py` | 工具调用循环 / 多轮记忆 |
+| `eval.py` | 30 题评测集（15 正常 / 8 边界 / 7 应拒答），四指标 |
+| `check_citations.py` | 10 题引用核对：系统来源 vs 模型自标 vs 应有来源 |
+| `eval_tasks.py` / `task_agent/` | 任务拆解 Agent 及其评测 |
+| `kb/` | 4 篇 md 知识库（会员积分 / 发票 / 退换货 / 配送） |
+| `failures.md` | 失败案例记录（现象 → 定位 → 修法 → 代价） |
+
+## 已知局限（面试主动讲）
+
+1. **引用无噪声率只有 61%**：来源按"过阈值即列"，23 道可答题里 9 道带多余来源；命中率 100% 但"列出来的来源里有回答没用到的东西"。改法：让模型输出引用编号做句级对齐，或只列被实际引用的来源。
+2. **拒答靠 prompt 兜底**：应拒答题里多数仍召回了片段（余弦 0.49–0.65），向量路不能单独判断"有没有资料"。
+3. **阈值在 16 段小库上标定**（`vec_min=0.45`、`kw_min=0.20`），换知识库需重标；知识库仅 4 篇 md。
+4. **单轮问答**：多轮记忆（`stage4_chat.py`）检索只看当前句，未接入界面。
+5. **单次测量有噪音**：`temperature=0` 仍有抖动（同一配置三次 93%/100%/93%），关键结论需重复多次。
+6. **成本/延迟**：每次问答 1 次 LLM 调用（约 1.2 s），未做缓存与流式输出。
 
 ## 更新记录
+
+### 2026-12-21（D6）Streamlit 界面
+
+- 新增 `app.py`：对话框（`st.chat_input` / `st.chat_message`）、引用展示（来源 caption）、4 个示例问题按钮；`st.session_state` 保存历史消息。
+- 拒答时来源置空（模型回答含"没有/人工"），避免"资料里没有却还列来源"。
+- 新增 `requirements.txt`（openai / python-dotenv / fastembed / numpy / streamlit）。
+
+### 2026-12-21（D7）v1.0 发布
+
+- README 定稿：架构图、评测速览、快速开始、文件清单、已知局限。
+- 打 tag `v1.0`，GitHub Release 附 1–2 分钟 demo 视频。
 
 ### 2026-12-21（D2）引用来源系统化 + 10 题核对
 
@@ -33,13 +103,14 @@ check_citations.py    10 题引用核对：系统来源 vs 模型自标 vs 应�
 - 扩题暴露新失败「寄到香港可以吗」→ 关键词门槛 `KW_MIN` 0.10 → 0.20（向量路 top1 正确，被关键词弱命中噪声挤出）：召回 22/23 → 23/23，噪声 15 → 12 条。
 - 30 题结果：召回 100%、答案 100%、拒答 7/7、引用无噪声 61%（命中 100%）、平均延迟 1200 ms。详见上方「实验记录：30 题评测」。
 
-## 三个命令先跑起来
+## 命令行逐层看（不花钱）
 
 ```bash
-python stage1_retrieval.py "退款多久能到账"
-python stage2_rag.py --no-llm "退款多久能到账"
-python stage3_tool.py --mock
-python eval.py
+python stage1_retrieval.py "退款多久能到账"        # 只看关键词检索
+python hybrid_retrieval.py "东西不行了咋整" --debug  # 两路排名 + RRF 融合
+python stage2_rag.py --no-llm "退款多久能到账"      # 只看拼好的 prompt
+python stage3_tool.py --mock                       # 工具调用循环（离线）
+python eval.py --hybrid                            # 30 题只测检索层
 ```
 
 ## 实验记录：调参到底能救多少（2026-12-13）
