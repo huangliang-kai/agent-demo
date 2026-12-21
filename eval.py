@@ -61,6 +61,7 @@ def main():
         print("不修这个，你测出来的只是检索，不是答案。")
         sys.exit(1)
     use_llm = want_llm and has_key
+    use_hybrid = "--hybrid" in sys.argv   # D3：用混合检索替代纯关键词
     min_score = MIN_SCORE
     if "--min" in sys.argv:
         min_score = float(sys.argv[sys.argv.index("--min") + 1])
@@ -76,8 +77,13 @@ def main():
     print(f"# 当前阈值 min_score = {min_score}   top_k = {top_k}")
 
     for q, kws, should_refuse, source in CASES:
-        raw = retrieve(q, top_k=top_k)
-        hits = [(s, c) for s, c in raw if s >= min_score]
+        if use_hybrid:
+            from hybrid_retrieval import retrieve_hybrid
+            raw = retrieve_hybrid(q, top_k=top_k)   # 两路门槛在函数内部已过滤
+            hits = raw
+        else:
+            raw = retrieve(q, top_k=top_k)
+            hits = [(s, c) for s, c in raw if s >= min_score]
         top1 = raw[0][0] if raw else 0.0
         sources = [c["source"] for _, c in hits]
         if should_refuse:
