@@ -1,6 +1,6 @@
-"""D6：Streamlit 界面——对话框 + 引用展示 + 4 个示例问题按钮。
+r"""D6：Streamlit 界面——对话框 + 引用展示 + 4 个示例问题按钮。
 
-跑法（在 D:\AgentDemo）：
+跑法（在 D:\AgentDemo 目录下，用 streamlit 启动，不要直接 python app.py）：
     .venv\Scripts\streamlit.exe run app.py
 
 链路：混合检索 retrieve_hybrid -> assemble_prompt 拼 prompt -> call_llm，界面只负责展示。
