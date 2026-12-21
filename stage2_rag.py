@@ -89,8 +89,16 @@ def main():
         return
 
     print("\n【模型回答】\n")
-    print(call_llm(system, user))
+    answer = call_llm(system, user)
+    print(answer)
 
+    # 系统级引用：来源由程序从 hits 直接生成，不依赖模型自觉标注
+    sources = []
+    for _, c in hits:
+        item = f"{c['source']}.md#{c['id'].split('#')[-1]}"
+        if item not in sources:
+            sources.append(item)
+    print("\n[来源：" + "、".join(sources) + "]" if sources else "\n[来源：无]")
 
 if __name__ == "__main__":
     main()
