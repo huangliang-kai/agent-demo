@@ -38,14 +38,20 @@ USER_TEMPLATE = """【资料】
 MIN_SCORE = 0.10  # 全局唯一的阈值开关。改这里，或者命令行 --min 0.15
 
 
+def assemble_prompt(question: str, hits):
+    """把已经检索好的 hits 拼成 (system, user)。检索来源可换（关键词 / 混合），拼 prompt 不变。"""
+    if not hits:
+        return SYSTEM_PROMPT, "【资料】\n（无相关资料）\n\n【问题】\n" + question
+    context = "\n\n".join(f"[{c['source']}] {c['text']}" for _, c in hits)
+    return SYSTEM_PROMPT, USER_TEMPLATE.format(context=context, question=question)
+
+
 def build_prompt(question: str, top_k: int = 3, min_score: float = None):
     if min_score is None:
         min_score = MIN_SCORE
     hits = [(s, c) for s, c in retrieve(question, top_k=top_k) if s >= min_score]
-    if not hits:
-        return SYSTEM_PROMPT, "【资料】\n（无相关资料）\n\n【问题】\n" + question, hits
-    context = "\n\n".join(f"[{c['source']}] {c['text']}" for _, c in hits)
-    return SYSTEM_PROMPT, USER_TEMPLATE.format(context=context, question=question), hits
+    system, user = assemble_prompt(question, hits)
+    return system, user, hits
 
 
 

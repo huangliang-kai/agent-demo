@@ -61,6 +61,7 @@ def main():
         print("不修这个，你测出来的只是检索，不是答案。")
         sys.exit(1)
     use_llm = want_llm and has_key
+    use_hybrid = "--hybrid" in sys.argv   # D3/D4：用混合检索（关键词 + 向量 + RRF）替代纯关键词
     min_score = MIN_SCORE
     if "--min" in sys.argv:
         min_score = float(sys.argv[sys.argv.index("--min") + 1])
@@ -76,8 +77,14 @@ def main():
     print(f"# 当前阈值 min_score = {min_score}   top_k = {top_k}")
 
     for q, kws, should_refuse, source in CASES:
-        raw = retrieve(q, top_k=top_k)
-        hits = [(s, c) for s, c in raw if s >= min_score]
+        if use_hybrid:
+            from hybrid_retrieval import retrieve_hybrid
+
+            hits = retrieve_hybrid(q, top_k=top_k, kw_min=min_score)
+            raw = hits  # 混合检索的分数是 RRF 分，量纲不同，不再和 MIN_SCORE 比
+        else:
+            raw = retrieve(q, top_k=top_k)
+            hits = [(s, c) for s, c in raw if s >= min_score]
         top1 = raw[0][0] if raw else 0.0
         sources = [c["source"] for _, c in hits]
         if should_refuse:
@@ -91,9 +98,12 @@ def main():
         ans_flag = "-"
 
         if use_llm:
-            from stage2_rag import call_llm
+            from stage2_rag import assemble_prompt, call_llm
 
-            system, user, _ = build_prompt(q, top_k=top_k, min_score=min_score)
+            if use_hybrid:
+                system, user = assemble_prompt(q, hits)
+            else:
+                system, user, _ = build_prompt(q, top_k=top_k, min_score=min_score)
             answer = call_llm(system, user)
             if should_refuse:
                 ok = "没有" in answer or "人工" in answer
