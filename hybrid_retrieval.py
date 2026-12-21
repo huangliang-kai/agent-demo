@@ -15,7 +15,7 @@ MODEL_NAME = "BAAI/bge-small-zh-v1.5"
 CACHE_DIR = str(Path(__file__).parent / ".fastembed_cache")
 RRF_K = 60       # RRF 的平滑常数，经典取值
 VEC_MIN = 0.45   # 向量路的门槛（余弦相似度）
-KW_MIN = 0.10    # 关键词路的门槛（与基线 MIN_SCORE 一致）
+KW_MIN = 0.20    # 关键词路门槛：0.1x 的弱命中会在 RRF 里放大成噪声（D5 扩 30 题后定为 0.20）
 
 _model = None
 _cache = {}
