@@ -32,8 +32,9 @@ def answer(question: str):
         return "（未设置 DEEPSEEK_API_KEY，无法调用模型）", sources
     system, user = assemble_prompt(question, hits)
     ans = call_llm(system, user)
-    # 拒答时来源置空：模型说"资料里没有"却还列来源，用户会觉得自相矛盾
-    if "没有" in ans or "人工" in ans:
+    # 拒答时来源置空：模型说"资料里没有"却还列来源，用户会觉得自相矛盾。
+    # 只认兜底话术的固定说法，不能用宽泛的"没有"（"没有物流更新"会被误判成拒答）。
+    if "资料里没有" in ans or "人工客服" in ans:
         return ans, []
     return ans, sources
 
