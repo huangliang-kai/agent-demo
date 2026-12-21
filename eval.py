@@ -97,9 +97,12 @@ def main():
         ans_flag = "-"
 
         if use_llm:
-            from stage2_rag import call_llm
+            from stage2_rag import assemble_prompt, call_llm
 
-            system, user, _ = build_prompt(q, top_k=top_k, min_score=min_score)
+            if use_hybrid:
+                system, user = assemble_prompt(q, hits)   # 混合检索的 hits 直接进 prompt
+            else:
+                system, user, _ = build_prompt(q, top_k=top_k, min_score=min_score)
             answer = call_llm(system, user)
             if should_refuse:
                 ok = "没有" in answer or "人工" in answer
