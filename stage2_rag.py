@@ -88,8 +88,19 @@ def main():
         print("它答错了，先问自己：该给的资料我给到了吗？")
         return
 
+
     print("\n【模型回答】\n")
     print(call_llm(system, user))
+
+    sources = []                    #新建一个空列表，用来装来源字符串。
+    for _, c in hits:               #hits 的每一项是 (分数, chunk)；分数这里用不上，用 _ 占位，c 取字典
+        item = f"{c['source']}.md#{c['id'].split('#')[-1]}"
+        #c['id'] 是 "退换货#6"，split('#') 切成 ["退换货", "6"]，[-1] 取最后一段 "6"，拼出来就是 退换货.md#6。
+        if item not in sources:     #去重，同一个来源只留一次。
+            sources.append(item)
+            #sources 非空就打印 [来源：a、b]，为空就打印 [来源：无]。注意 if/else 的优先级比 + 低，所以整串拼接会作为一个整体判断。
+    print("\n[来源：" + "、".join(sources) + "]" if sources else "\n[来源：无]")
+
 
 
 if __name__ == "__main__":
