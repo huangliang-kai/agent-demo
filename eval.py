@@ -1,9 +1,9 @@
 """第四步：评测。这是"做过项目"和"玩过一下"的分界线。
 
-30 题评测集（15 正常 / 8 边界 / 7 应拒答），四个指标：
+30 题评测集（15 正常 / 8 边界 / 7 应拒答），四指标：
     检索召回 recall@3   该给的资料，进前三了吗            —— 检索层
     答案正确  answer    回答里出现关键事实了吗            —— 生成层
-    引用准确  citation  系统来源含该有的来源且无噪声       —— 引用层
+    引用准确  citation  回答标注的来源里含该有来源且无噪声 —— 引用层（v1.1：按回答的 [n] 标注解析）
     拒答正确  refuse    没有资料时，它老实说没有了吗       —— 幻觉
     延迟      latency   单次模型调用耗时（成本/延迟指标）  —— 性能
 
@@ -83,8 +83,8 @@ def main():
 
     n_answer = sum(1 for c in CASES if not c[3])   # 该答出来的题（正常 + 边界）
     n_refuse = sum(1 for c in CASES if c[3])       # 该拒答的题
-    recall_ok = answer_ok = cite_hit = cite_clean = refuse_ok = 0
-    noise_total = 0
+    recall_ok = answer_ok = refuse_ok = 0
+    cite_hit = cite_clean = noise_total = uncited = 0
     latencies = []
 
     print(f"{'类别':<5}{'问题':<22}{'召回':<5}{'答案':<5}{'引用':<5}{'延迟ms':<8}备注")
@@ -101,16 +101,12 @@ def main():
             raw = retrieve(q, top_k=top_k)
             hits = [(s, c) for s, c in raw if s >= min_score]
         sources = [c["source"] for _, c in hits]
-        noise = [s for s in sources if s != source]
 
         if should_refuse:
             recall = None          # 拒答题不算召回
         else:
             recall = source in sources
             recall_ok += recall
-            cite_hit += source in sources
-            noise_total += len(noise)
-            cite_clean += (recall and not noise)
 
         note = ""
         if recall is False:
@@ -120,7 +116,7 @@ def main():
         lat = "-"
 
         if use_llm:
-            from stage2_rag import assemble_prompt, call_llm
+            from stage2_rag import assemble_prompt, call_llm, cited_sources
 
             if use_hybrid:
                 system, user = assemble_prompt(q, hits)   # 混合检索的 hits 直接进 prompt
@@ -144,8 +140,19 @@ def main():
                 ans_flag = "✓" if ok else "✗"
                 if not ok:
                     note = f"缺关键事实：{answer[:30]}"
-                cite_flag = "✓" if (recall and not noise) else ("△" if recall else "✗")
-                if ok and cite_flag == "△":
+
+                # v1.1 引用指标：只看回答里 [n] 标注实际引用的来源
+                cited = cited_sources(answer, hits)
+                cited_names = [x.split(".md#")[0] for x in cited]
+                noise = [x for x in cited_names if x != source]
+                if not cited:
+                    uncited += 1
+                hit = source in cited_names
+                cite_hit += hit
+                noise_total += len(noise)
+                cite_clean += (hit and not noise)
+                cite_flag = "✓" if (hit and not noise) else ("△" if hit else ("无标注" if not cited else "✗"))
+                if hit and noise:
                     note = (note + " 引用含噪声").strip()
 
         print(f"{kind:<5}{q:<22}{'✓' if recall else ('✗' if recall is False else '—'):<5}"
@@ -153,16 +160,16 @@ def main():
 
     print("-" * 80)
     print(f"检索召回 recall@3 : {recall_ok}/{n_answer} = {recall_ok/n_answer:.0%}   （分母只算该答出来的题）")
-    print(f"引用准确率        : 命中 {cite_hit}/{n_answer} = {cite_hit/n_answer:.0%}；无噪声 {cite_clean}/{n_answer} = {cite_clean/n_answer:.0%}；噪声来源共 {noise_total} 条")
     if use_llm:
         avg_ms = sum(latencies) / len(latencies)
         lat_sorted = sorted(latencies)
         p50 = lat_sorted[len(lat_sorted) // 2]
         print(f"答案正确率        : {answer_ok}/{n_answer} = {answer_ok/n_answer:.0%}")
+        print(f"引用准确率        : 命中 {cite_hit}/{n_answer} = {cite_hit/n_answer:.0%}；无噪声 {cite_clean}/{n_answer} = {cite_clean/n_answer:.0%}；噪声来源 {noise_total} 条；未标注 {uncited} 题")
         print(f"拒答正确率        : {refuse_ok}/{n_refuse} = {refuse_ok/n_refuse:.0%}   （分母只算该拒答的题）")
         print(f"平均延迟          : {avg_ms:.0f} ms / 次（LLM 调用，P50 {p50:.0f} ms，n={len(latencies)}）")
     else:
-        print("（加 --llm 才能测答案正确率、拒答正确率与延迟）")
+        print("（加 --llm 才能测答案正确率、引用准确率、拒答正确率与延迟）")
 
     print("\n这就是你的基线。之后每次改 prompt / 改检索，先跑一遍，数字掉了就是改坏了。")
 

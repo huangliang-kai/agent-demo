@@ -13,6 +13,7 @@ KEY 去哪拿：https://platform.deepseek.com  充值 10 块能跑一个月
 """
 
 import os
+import re
 import sys
 
 from stage1_retrieval import retrieve
@@ -26,7 +27,7 @@ from stage1_retrieval import retrieve
 SYSTEM_PROMPT = """你是「小满便利店」的售后客服助手。
 只能依据【资料】里的内容回答，资料里没有的，直接回答"资料里没有这条，建议联系人工客服"。
 回答不超过 80 字，不要寒暄，不要重复问题。
-在回答末尾用括号标注依据的资料名，例如：（退换货）。"""
+在回答末尾用方括号标注所依据资料的编号，例如：[1] 或 [1][3]；只标真正用到的资料。"""
 
 USER_TEMPLATE = """【资料】
 {context}
@@ -42,7 +43,7 @@ def assemble_prompt(question: str, hits):
     """把已经检索好的 hits 拼成 (system, user)。换检索器（关键词/混合）时拼 prompt 不用改。"""
     if not hits:
         return SYSTEM_PROMPT, "【资料】\n（无相关资料）\n\n【问题】\n" + question
-    context = "\n\n".join(f"[{c['source']}] {c['text']}" for _, c in hits)
+    context = "\n\n".join(f"[{i}] [{c['source']}] {c['text']}" for i, (_, c) in enumerate(hits, 1))
     return SYSTEM_PROMPT, USER_TEMPLATE.format(context=context, question=question)
 
 
@@ -52,6 +53,24 @@ def build_prompt(question: str, top_k: int = 3, min_score: float = None):
     hits = [(s, c) for s, c in retrieve(question, top_k=top_k) if s >= min_score]
     system, user = assemble_prompt(question, hits)
     return system, user, hits
+
+
+def cited_sources(answer: str, hits):
+    """v1.1：从回答里的 [n] 标注解析出实际用到的来源（如 ['退换货.md#6']）。
+
+    拒答或模型没标编号 → 返回 []；只列被引用的，不再把过阈值的 hits 全列出来。
+    """
+    if "资料里没有" in answer or "人工客服" in answer:
+        return []
+    out = []
+    for m in re.findall(r"\[(\d+)\]", answer):
+        n = int(m)
+        if 1 <= n <= len(hits):
+            c = hits[n - 1][1]
+            item = f"{c['source']}.md#{c['id'].split('#')[-1]}"
+            if item not in out:
+                out.append(item)
+    return out
 
 
 

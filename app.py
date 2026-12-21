@@ -11,7 +11,7 @@ import os
 import streamlit as st
 
 from hybrid_retrieval import retrieve_hybrid
-from stage2_rag import assemble_prompt, call_llm
+from stage2_rag import assemble_prompt, call_llm, cited_sources
 
 st.set_page_config(page_title="小满便利店 · 售后助手", page_icon="🛍️", layout="centered")
 st.title("小满便利店 · 售后客服助手")
@@ -21,22 +21,13 @@ EXAMPLES = ["退款多久能到账", "能发顺丰吗", "东西不行了咋整",
 
 
 def answer(question: str):
-    """走正式链路，返回 (回答文本, 来源列表)。"""
+    """走正式链路，返回 (回答文本, 来源列表)。来源 = 回答里 [n] 实际标注用到的资料（v1.1）。"""
     hits = retrieve_hybrid(question, top_k=3)
-    sources = []
-    for _, c in hits:
-        item = f"{c['source']}.md#{c['id'].split('#')[-1]}"
-        if item not in sources:
-            sources.append(item)
     if not os.environ.get("DEEPSEEK_API_KEY"):
-        return "（未设置 DEEPSEEK_API_KEY，无法调用模型）", sources
+        return "（未设置 DEEPSEEK_API_KEY，无法调用模型）", []
     system, user = assemble_prompt(question, hits)
     ans = call_llm(system, user)
-    # 拒答时来源置空：模型说"资料里没有"却还列来源，用户会觉得自相矛盾。
-    # 只认兜底话术的固定说法，不能用宽泛的"没有"（"没有物流更新"会被误判成拒答）。
-    if "资料里没有" in ans or "人工客服" in ans:
-        return ans, []
-    return ans, sources
+    return ans, cited_sources(ans, hits)   # 拒答 / 未标注 → 空列表，界面不显示来源
 
 
 if "messages" not in st.session_state:
