@@ -1,0 +1,6 @@
+# D:\AgentDemo 运行依赖（Python 3.13，.venv）
+openai>=1.0
+python-dotenv>=1.0
+fastembed>=0.4
+numpy>=1.26
+streamlit>=1.30
